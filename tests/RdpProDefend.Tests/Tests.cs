@@ -376,6 +376,19 @@ internal static class Tests
         e.TestFeed(F(repeat, "administrator"));
         Check(e.TestBans.Any(x => x.Level == 1 && x.ExpiresUtc.HasValue), "старый общий счётчик не доказывает два строгих бана");
 
+        Console.WriteLine("\nСценарий 28: статистика после смены режима");
+        e = NewEngine(s => s.ProtectionEnabled = false);
+        e.TestFeed(F(repeat, "administrator"));
+        e.TestExecute("protection", PipeClient.Args("on","1"));
+        e.TestFeed(F(repeat, "administrator"));
+        var summary = (StatusInfo)e.TestExecute("status", PipeClient.Args());
+        Check(summary.BansLastHour == 1 && summary.WouldBanLastHour == 1 && !summary.HourTruncated,
+            "реальная блокировка и симуляция отображаются отдельно");
+        for (int k = 0; k < 5000; k++) e.TestFeed(F("-", "demo"));
+        summary = (StatusInfo)e.TestExecute("status", PipeClient.Args());
+        Check(summary.HourTruncated && summary.BansLastHour == 0 && summary.WouldBanLastHour == 0,
+            "сводка показывает ограничение журнала при вытеснении записей");
+
         Console.WriteLine($"\nИтог: {_ok} OK, {_fail} FAIL");
         return _fail == 0 ? 0 : 1;
     }

@@ -36,12 +36,18 @@ jobs:
       - name: Build MSI
         run: dotnet build installer\RdpProDefend.Installer.wixproj -c Release -p:Version=${{ env.VERSION }}
 
+      - name: Check MSI install, restart and removal
+        timeout-minutes: 5
+        shell: pwsh
+        run: ./tests/Smoke-Msi.ps1
+
       - name: Collect
         shell: bash
         run: |
           mkdir -p out
-          cp src/RdpProDefend/bin/Release/net472/RdpProDefend.exe out/
+          cp src/RdpProDefend/bin/Release/net472/RdpProDefend.exe{,.config} out/
           find installer/bin -name "*.msi" -exec cp {} out/ \;
+          (cd out && sha256sum *.msi *.exe *.config > SHA256SUMS.txt)
           ls -la out
 
       - name: Upload

@@ -227,6 +227,8 @@ namespace RdpProDefend.Common
         public int BlacklistCount { get; set; }
         public int FailsLastHour { get; set; }
         public int BansLastHour { get; set; }
+        public int WouldBanLastHour { get; set; }
+        public bool HourTruncated { get; set; }
         public int RdpPort { get; set; }
         public int FirewallRules { get; set; }
         public string FirewallError { get; set; }

@@ -316,12 +316,13 @@ namespace RdpProDefend.Service
             lock (_sync)
             {
                 var hourAgo = DateTime.UtcNow.AddHours(-1);
-                int fails = 0, bans = 0;
+                int fails = 0, bans = 0, simulated = 0;
                 foreach (var e in _events.Reverse())
                 {
                     if (e.TimeUtc < hourAgo) break;
                     if (e.Kind == "fail") fails++;
-                    else if (e.Kind == "ban" || e.Kind == "wouldban") bans++;
+                    else if (e.Kind == "ban") bans++;
+                    else if (e.Kind == "wouldban") simulated++;
                 }
                 return new StatusInfo
                 {
@@ -335,6 +336,8 @@ namespace RdpProDefend.Service
                     BlacklistCount = _lists.Black.Count,
                     FailsLastHour = fails,
                     BansLastHour = bans,
+                    WouldBanLastHour = simulated,
+                    HourTruncated = _events.First != null && _events.First.Value.Id > 1 && _events.First.Value.TimeUtc >= hourAgo,
                     RdpPort = ReadRdpPort(),
                     FirewallRules = _fw.BlockRuleCount,
                     FirewallError = _fw.LastError ?? _firewallWarning,
