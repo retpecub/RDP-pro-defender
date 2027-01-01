@@ -35,6 +35,16 @@ namespace RdpProDefend.Service
         {
             switch (cmd)
             {
+                case "dashboard": return Overview();
+                case "backup": lock (_sync) return MakeBackup(true);
+                case "telegramTest":
+                    if (_testMode) throw new InvalidOperationException();
+                    lock (_sync)
+                    {
+                        if (!Throttle("telegram-test", TimeSpan.FromSeconds(30))) throw new InvalidOperationException("Wait 30 s");
+                        _telegram.Check(true);
+                    }
+                    return true;
                 case "ping": return "pong";
                 case "status": return GetStatus(long.TryParse(Arg(a, "lastAlert", "0"), out var la) ? la : 0);
 

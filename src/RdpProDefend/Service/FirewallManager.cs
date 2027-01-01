@@ -201,7 +201,7 @@ namespace RdpProDefend.Service
                     if (!enabled) result.Add(p.Item2);
                 }
             }
-            catch { }
+            catch { throw new InvalidOperationException("Cannot query firewall profiles"); }
             return result;
         }
 

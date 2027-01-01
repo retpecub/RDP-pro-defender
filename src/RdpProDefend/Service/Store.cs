@@ -19,7 +19,8 @@ namespace RdpProDefend.Service
         public static void EnsureDataDir()
         {
             Directory.CreateDirectory(AppInfo.DataDir);
-            Directory.CreateDirectory(LogDir);
+            if ((File.GetAttributes(AppInfo.DataDir) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Unexpected data directory link");
             try
             {
                 var sec = new DirectorySecurity();
@@ -31,7 +32,8 @@ namespace RdpProDefend.Service
                     FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
                 Directory.SetAccessControl(AppInfo.DataDir, sec);
             }
-            catch { /* при запуске не от SYSTEM (отладка) права могут не выставиться — не критично */ }
+            catch (Exception ex) { throw new IOException("Cannot protect application data", ex); }
+            Directory.CreateDirectory(LogDir);
         }
 
         public static T Load<T>(string path) where T : new()

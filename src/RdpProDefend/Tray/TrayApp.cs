@@ -110,6 +110,8 @@ namespace RdpProDefend.Tray
 
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Скрыть значок (служба продолжит работу)", null, (s, e) => { _icon.Visible = false; ExitThread(); });
+            menu.Items.Add(Appearance.L("О программе и обновления", "About and updates"), null, (s,e)=>{ OpenForm(); _form?.ShowAbout(); });
+            Appearance.StyleMenu(menu.Items);
             _icon = new NotifyIcon { Icon = _iconGray, Text = AppInfo.Name, ContextMenuStrip = menu, Visible = true };
             _icon.DoubleClick += (s, e) => OpenForm();
             _icon.BalloonTipClicked += (s, e) => OpenForm();
@@ -119,6 +121,7 @@ namespace RdpProDefend.Tray
         private void OnStatus(StatusInfo st)
         {
             EnsureIcon();
+            ReleasePoll.Check(false);
             bool problem = !string.IsNullOrEmpty(st.FirewallError) || !st.WatchSecurity;
             _icon.Icon = problem ? _iconErr : st.Paused ? _iconGray : st.ProtectionEnabled ? _iconOk : _iconOff;
 
@@ -126,12 +129,13 @@ namespace RdpProDefend.Tray
                 ? "ПАУЗА" + (st.PausedUntilUtc.HasValue ? " до " + st.PausedUntilUtc.Value.ToLocalTime().ToString("HH:mm") : "")
                 : st.ProtectionEnabled ? "защита работает" : "режим наблюдения";
             string text = $"{AppInfo.Name}: {mode}\nБанов: {st.ActiveBans + st.SubnetBans}, атак за час: {st.FailsLastHour}" + (problem ? "\n⚠ есть проблема" : "");
+            if (Appearance.English) text = AppInfo.Name + " | " + (problem ? "Warning" : st.Paused ? "Paused" : st.ProtectionEnabled ? "Active" : "Observing");
             _icon.Text = text.Length > 63 ? text.Substring(0, 63) : text;
 
             _observeItem.Checked = !st.ProtectionEnabled;
             _pauseItem.Visible = !st.Paused;
             _resumeItem.Visible = st.Paused;
-            _resumeItem.Text = "▶ Возобновить защиту" + (st.PausedUntilUtc.HasValue ? $" (пауза до {st.PausedUntilUtc.Value.ToLocalTime():HH:mm})" : "");
+            _resumeItem.Text = Appearance.T("▶ Возобновить защиту") + (st.PausedUntilUtc.HasValue ? $" (пауза до {st.PausedUntilUtc.Value.ToLocalTime():HH:mm})" : "");
             _startServiceItem.Visible = false;
             _observeItem.Enabled = _pauseItem.Enabled = true;
 
@@ -180,6 +184,7 @@ namespace RdpProDefend.Tray
             {
                 UiLog.Write("Открываю панель");
                 _form = new MainForm();
+                _form.Reopen += () => { _form.Close(); OpenForm(); };
                 _form.Show();
                 UiLog.Write("Панель показана");
             }

@@ -87,6 +87,8 @@ namespace RdpProDefend.Service
             _settings = Store.Load<Settings>(Store.SettingsPath);
             _lists = Store.Load<ListsData>(Store.ListsPath);
             _state = Store.Load<StateData>(Store.StatePath);
+            AutoBackup();
+            _telegram.Check();
             ApplyInstallerSid();
             Store.Save(Store.SettingsPath, _settings);
             RebuildCaches();
@@ -101,7 +103,11 @@ namespace RdpProDefend.Service
             _worker.Start();
 
             // Разбор истории: сразу баним тех, кто атакует прямо сейчас
-            _monitor = new EventMonitor(ev => _queue.TryAdd(ev), Store.Log);
+            _monitor = new EventMonitor(ev =>
+            {
+                try { if (!_queue.TryAdd(ev)) Interlocked.Increment(ref _dropped); }
+                catch (InvalidOperationException) { /* stopping */ }
+            }, Store.Log);
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 try
@@ -160,11 +166,13 @@ namespace RdpProDefend.Service
                 Store.Save(Store.SettingsPath, _settings);
                 Store.Save(Store.ListsPath, _lists);
                 Store.Save(Store.StatePath, _state);
+                _saveFailed = false;
                 _stateDirty = false;
             }
             catch (Exception ex)
             {
                 _stateDirty = true;
+                _saveFailed = true;
                 Store.Log("Сохранение: " + ex.Message);
                 if (Throttle("save-error", TimeSpan.FromMinutes(5)))
                     Alert("Настройки не сохранены", "Повторим запись автоматически. " + ex.Message, true);
@@ -743,6 +751,8 @@ namespace RdpProDefend.Service
         {
             var now = DateTime.UtcNow;
             var e = new LogEvent { Id = ++_eventId, TimeUtc = now, Kind = kind, Ip = ip, User = user, Details = fromHistory ? details + " [из истории]" : details };
+            if (!fromHistory) _activity.Record(now, kind);
+            if (!_testMode && kind == "ban") _telegram.Count(true);
             _events.AddLast(e);
             while (_events.Count > 5000) _events.RemoveFirst();
             WriteLogLine(e);
@@ -770,6 +780,7 @@ namespace RdpProDefend.Service
         private void Alert(string title, string text, bool critical)
         {
             var a = new AlertItem { Id = ++_alertId, TimeUtc = DateTime.UtcNow, Title = title, Text = text, Critical = critical };
+            if (critical && !_testMode) _telegram.Count(false);
             _alerts.Add(a);
             if (_alerts.Count > 200) _alerts.RemoveAt(0);
             AddEvent("alert", "", "", title + ": " + text);
@@ -831,9 +842,16 @@ namespace RdpProDefend.Service
 
             if (_stateDirty) SaveAll();
 
-            if (_tickCount % 60 == 0)          // раз в минуту
+            if (_tickCount % 60 == 0)
             {
+                AutoBackup();
+                _telegram.Check();
+            }
+            if (_tickCount == 15 || _tickCount % 60 == 0)
+            {
+                _firewallChecked = false;
                 var off = FirewallManager.DisabledActiveProfiles();
+                _firewallChecked = true;
                 string warn = off.Count > 0 ? "Брандмауэр выключен на активном профиле: " + string.Join(", ", off) : null;
                 if (warn != null && warn != _firewallWarning) Alert("Брандмауэр выключен", warn + ". Баны не действуют!", true);
                 _firewallWarning = warn;

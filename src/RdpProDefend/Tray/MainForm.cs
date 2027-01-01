@@ -7,7 +7,7 @@ using RdpProDefend.Common;
 
 namespace RdpProDefend.Tray
 {
-    public class MainForm : Form
+    public partial class MainForm : Form
     {
         private readonly TabControl _tabs = new TabControl { Dock = DockStyle.Fill };
         private readonly StatusStrip _status = new StatusStrip();
@@ -60,6 +60,7 @@ namespace RdpProDefend.Tray
             Controls.Add(_status);
 
             UiLog.Write("MainForm: BuildBansTab");
+            BuildOverview();
             BuildBansTab();
             UiLog.Write("MainForm: BuildEventsTab");
             BuildEventsTab();
@@ -71,6 +72,8 @@ namespace RdpProDefend.Tray
             BuildSettingsTab();
             UiLog.Write("MainForm: BuildAccessTab");
             BuildAccessTab();
+            BuildAbout();
+            Appearance.Apply(this);
 
             UiLog.Write("MainForm: вкладки созданы");
             _tabs.SelectedIndexChanged += (s, e) => RefreshCurrent(true);
@@ -84,7 +87,7 @@ namespace RdpProDefend.Tray
         private void SetStatus(string text, bool error = false)
         {
             _statusText.Text = text;
-            _statusText.ForeColor = error ? Color.DarkRed : SystemColors.ControlText;
+            _statusText.ForeColor = error ? Appearance.Warning : Appearance.Ink;
         }
 
         private void Fail(Exception ex) => SetStatus("Ошибка: " + ex.Message, true);
@@ -94,6 +97,7 @@ namespace RdpProDefend.Tray
             var tab = _tabs.SelectedTab?.Tag as string;
             switch (tab)
             {
+                case "overview": LoadOverview(); break;
                 case "bans": LoadBans(); break;
                 case "events": if (force || _eventsAuto.Checked) LoadEvents(); break;
                 case "lists": if (force) LoadLists(); break;
@@ -131,7 +135,7 @@ namespace RdpProDefend.Tray
                 if (r == null) return;
                 var b = r.Entry;
                 e.CellStyle.BackColor = b.IsSubnet ? UiUtil.Orange : b.Mode == "soft" ? UiUtil.Yellow :
-                                        b.Mode == "manual" || b.Mode == "import" ? UiUtil.Blue : SystemColors.Window;
+                                        b.Mode == "manual" || b.Mode == "import" ? UiUtil.Blue : Appearance.Surface;
             };
             var ctx = new ContextMenuStrip();
             ctx.Items.Add("Разбанить", null, (s, e) => UnbanSelected());
@@ -168,6 +172,15 @@ namespace RdpProDefend.Tray
         {
             var s = _lastStatus;
             if (s == null) return;
+            if (Appearance.English)
+            {
+                string mode=s.Paused ? "Paused" : s.ProtectionEnabled ? "Auto-blocking enabled" : "Observation mode";
+                _summary.Text=$"{mode}    •    IP blocks: {s.ActiveBans}    •    Subnets: {s.SubnetBans}    •    Denylist: {s.BlacklistCount}\n"+
+                    $"Last hour: {s.FailsLastHour} failed sign-ins, {s.BansLastHour} blocks, {s.WouldBanLastHour} simulated"+(s.HourTruncated ? " (last 5000 entries)" : "")+
+                    $"\nRDP: {s.RdpPort}    •    Block rules: {s.FirewallRules}    •    Security: {s.WatchSecurity}    •    RdpCoreTS: {s.WatchRdpCoreTs}\n{s.FirewallError}";
+                _summary.ForeColor=string.IsNullOrEmpty(s.FirewallError) ? Appearance.Ink : Appearance.Warning;
+                return;
+            }
             string prot = s.Paused
                 ? "⏸ ЗАЩИТА ПРИОСТАНОВЛЕНА" + (s.PausedUntilUtc.HasValue ? $" до {s.PausedUntilUtc.Value.ToLocalTime():HH:mm}" : " до ручного включения")
                 : s.ProtectionEnabled ? "Автобан: ВКЛ" : "Режим наблюдения (см. «Журнал → Был бы бан»)";
@@ -178,8 +191,8 @@ namespace RdpProDefend.Tray
                 (s.HourTruncated ? "    (последние 5000 событий)" : "") + "\n" +
                 $"RDP: {s.RdpPort}    •    Правила блокировки IP: {s.FirewallRules}    •    Журналы: {src}    •    Запуск: {s.StartedUtc.ToLocalTime():dd.MM HH:mm}" +
                 (string.IsNullOrEmpty(s.FirewallError) ? "" : "\n⚠ " + s.FirewallError);
-            _summary.ForeColor = !string.IsNullOrEmpty(s.FirewallError) || s.Paused ? Color.DarkRed
-                               : !s.ProtectionEnabled ? Color.DarkOrange : SystemColors.ControlText;
+            _summary.ForeColor = !string.IsNullOrEmpty(s.FirewallError) || s.Paused ? Appearance.Warning
+                               : !s.ProtectionEnabled ? Appearance.Accent : Appearance.Ink;
         }
 
         private void ShowBans()
@@ -226,13 +239,13 @@ namespace RdpProDefend.Tray
         {
             using (var p = new PromptForm(string.IsNullOrEmpty(presetIp) ? "Забанить вручную" : "Забанить " + presetIp,
                 ("IP или подсеть (192.0.2.4 или 192.0.2.0/24)", presetIp, null),
-                ("Срок", "1 сутки", BanTerms.Select(t => t.Title).ToArray()),
+                ("Срок", Appearance.T("1 сутки"), BanTerms.Select(t => Appearance.T(t.Title)).ToArray()),
                 ("Причина / комментарий", "", null)))
             {
                 if (p.ShowDialog(this) != DialogResult.OK) return;
                 string target = p[0], termText = p[1], reason = p[2];
                 int minutes;
-                var term = BanTerms.FirstOrDefault(t => t.Title == termText);
+                var term = BanTerms.FirstOrDefault(t => Appearance.T(t.Title) == termText);
                 if (term.Title != null) minutes = term.Minutes;
                 else if (!int.TryParse(termText, out minutes) || minutes <= 0) { UiUtil.Info(this, "Выберите срок из списка или укажите положительное число минут."); return; }
                 bool black = term.Title != null && minutes == -1;
@@ -285,7 +298,7 @@ namespace RdpProDefend.Tray
         private void BuildEventsTab()
         {
             var page = Page("Журнал", "events");
-            foreach (var f in EventFilters) _eventsKind.Items.Add(f.Title);
+            foreach (var f in EventFilters) _eventsKind.Items.Add(Appearance.T(f.Title));
             _eventsKind.SelectedIndex = 0;
             _eventsKind.SelectedIndexChanged += (s, e) => ShowEvents();
             _eventsFilter.TextChanged += (s, e) => ShowEvents();
@@ -310,7 +323,7 @@ namespace RdpProDefend.Tray
                     case "alert": e.CellStyle.BackColor = UiUtil.Orange; break;
                     case "success": e.CellStyle.BackColor = UiUtil.Green; break;
                     case "unban": e.CellStyle.BackColor = UiUtil.Blue; break;
-                    case "ignored": case "noip": e.CellStyle.ForeColor = Color.DimGray; break;
+                    case "ignored": case "noip": e.CellStyle.ForeColor = Appearance.Muted; break;
                 }
             };
             var ctx = new ContextMenuStrip();
@@ -417,7 +430,7 @@ namespace RdpProDefend.Tray
                 UiUtil.Btn("Добавить…", (s, e) => AddToList(name, "")),
                 UiUtil.Btn("Удалить", (s, e) => RemoveFromList(name)),
                 UiUtil.Btn("Обновить", (s, e) => LoadLists()));
-            var lbl = new Label { Text = hint, Dock = DockStyle.Top, Height = 40, Padding = new Padding(6, 6, 6, 0), ForeColor = Color.DimGray };
+            var lbl = new Label { Text = hint, Dock = DockStyle.Top, Height = 40, Padding = new Padding(6, 6, 6, 0), ForeColor = Appearance.Muted };
             p.Controls.Add(grid);
             p.Controls.Add(bar);
             p.Controls.Add(lbl);
@@ -469,7 +482,7 @@ namespace RdpProDefend.Tray
                 _portsOnlyOpen);
             var legend = new Label
             {
-                Dock = DockStyle.Top, Height = 40, Padding = new Padding(6, 6, 6, 0), ForeColor = Color.DimGray,
+                Dock = DockStyle.Top, Height = 40, Padding = new Padding(6, 6, 6, 0), ForeColor = Appearance.Muted,
                 Text = "Красный — опасный порт открыт наружу, оранжевый — средний риск, жёлтый — открыт наружу, серый — закрыт или только локально. " +
                        "«Закрыть извне» блокирует всех, кроме локальных сетей, доверенных и белого списка. Служба не останавливается — только правило брандмауэра, откат одной кнопкой."
             };
@@ -478,7 +491,7 @@ namespace RdpProDefend.Tray
                 var r = UiUtil.ItemAt<PortRow>(_portsGrid, e.RowIndex);
                 if (r == null) return;
                 var p = r.Info;
-                if (!p.LikelyOpen) { e.CellStyle.ForeColor = Color.DimGray; if (!string.IsNullOrEmpty(p.BlockedBy)) e.CellStyle.BackColor = UiUtil.Blue; return; }
+                if (!p.LikelyOpen) { e.CellStyle.ForeColor = Appearance.Muted; if (!string.IsNullOrEmpty(p.BlockedBy)) e.CellStyle.BackColor = UiUtil.Blue; return; }
                 e.CellStyle.BackColor = p.Risk == "high" ? UiUtil.Red : p.Risk == "medium" ? UiUtil.Orange : p.Risk == "info" ? UiUtil.Green : UiUtil.Yellow;
             };
             page.Controls.Add(_portsGrid);
@@ -576,7 +589,7 @@ namespace RdpProDefend.Tray
                 UiUtil.Btn("Обновить", (s, e) => LoadAdmins()));
             var hint = new Label
             {
-                Dock = DockStyle.Top, Height = 64, Padding = new Padding(6, 6, 6, 0), ForeColor = Color.DimGray,
+                Dock = DockStyle.Top, Height = 64, Padding = new Padding(6, 6, 6, 0), ForeColor = Appearance.Muted,
                 Text = "Кому видна иконка в трее и доступно управление. У остальных пользователей сервера трей сразу закрывается — служба их не пускает (права на канал).\n" +
                        "Администраторы без повышения прав (UAC) сюда автоматически не попадают — добавьте их явно. Изменения действуют сразу, трей у пользователя появится при следующем входе."
             };
