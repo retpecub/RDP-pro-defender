@@ -1,0 +1,15 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!-- MSI собирается только на Windows (GitHub Actions): dotnet build installer/RdpProDefend.Installer.wixproj -c Release -p:Version=1.2.0 -->
+  <PropertyGroup>
+    <Version Condition="'$(Version)' == ''">1.2.0</Version>
+    <OutputName>RdpProDefend-$(Version)</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <ExePath>$(MSBuildThisFileDirectory)..\src\RdpProDefend\bin\Release\net472\RdpProDefend.exe</ExePath>
+    <!-- ICE38/43/57 ложно срабатывают на ярлык в «Пуске» у perMachine-пакета (ALLUSERS=1) -->
+    <SuppressIces>ICE38;ICE43;ICE57</SuppressIces>
+    <DefineConstants>Version=$(Version);ExePath=$(ExePath)</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
+  </ItemGroup>
+</Project>

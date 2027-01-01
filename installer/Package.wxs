@@ -1,0 +1,82 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="RDP Pro Defend"
+           Manufacturer="RDP Pro Defend"
+           Version="$(var.Version)"
+           UpgradeCode="{31263516-D9A7-4C8A-94F1-E93DD948B16B}"
+           Scope="perMachine"
+           Language="1049"
+           Codepage="1251"
+           InstallerVersion="500"
+           Compressed="yes">
+
+    <SummaryInformation Description="Защита RDP от перебора паролей" Codepage="1251" />
+    <MajorUpgrade DowngradeErrorMessage="Уже установлена более новая версия RDP Pro Defend." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon.ico" SourceFile="..\src\RdpProDefend\app.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="RdpProDefend" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="RDP Pro Defend" Level="1">
+      <ComponentRef Id="MainExe" />
+      <ComponentRef Id="ExeConfig" />
+      <ComponentRef Id="InstallerSid" />
+    </Feature>
+
+    <!-- Exe + служба + автозапуск трея у всех пользователей -->
+    <Component Id="MainExe" Directory="INSTALLFOLDER">
+      <File Id="RdpProDefendExe" Source="$(var.ExePath)" KeyPath="yes">
+        <!-- Ярлык «RDP Pro Defend» в меню Пуск (для всех пользователей): открывает панель -->
+        <Shortcut Id="AppShortcut" Directory="ProgramMenuFolder" Name="RDP Pro Defend" Description="Панель защиты RDP"
+                  WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.ico" Advertise="no" />
+      </File>
+
+      <ServiceInstall Id="Service"
+                      Name="RdpProDefend"
+                      DisplayName="RDP Pro Defend"
+                      Description="Защита RDP от перебора паролей: автобан по журналам 4625/140, баны подсетей, белые и чёрные списки"
+                      Type="ownProcess"
+                      Start="auto"
+                      ErrorControl="normal"
+                      Account="LocalSystem"
+                      Arguments="--service"
+                      Vital="yes">
+        <util:ServiceConfig FirstFailureActionType="restart"
+                            SecondFailureActionType="restart"
+                            ThirdFailureActionType="restart"
+                            RestartServiceDelayInSeconds="10"
+                            ResetPeriodInDays="1" />
+      </ServiceInstall>
+      <ServiceControl Id="ServiceControl" Name="RdpProDefend" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+
+      <RegistryValue Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Run"
+                     Name="RdpProDefendTray" Type="string" Value="&quot;[#RdpProDefendExe]&quot; --tray" />
+    </Component>
+
+    <Component Id="ExeConfig" Directory="INSTALLFOLDER">
+      <File Id="RdpProDefendExeConfig" Source="$(var.ExePath).config" KeyPath="yes" />
+    </Component>
+
+    <!-- Кто устанавливал — тому служба выдаст доступ к трею при первом запуске -->
+    <Component Id="InstallerSid" Directory="INSTALLFOLDER">
+      <RegistryValue Root="HKLM" Key="SOFTWARE\RdpProDefend" Name="InstallerSid" Type="string" Value="[UserSID]" KeyPath="yes" />
+    </Component>
+
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <!-- При полном удалении (не при обновлении) — убрать свои правила брандмауэра -->
+    <CustomAction Id="CleanupFirewall" FileRef="RdpProDefendExe" ExeCommand="--cleanup"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="CleanupFirewall" Before="RemoveFiles"
+              Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
+  </Package>
+</Wix>

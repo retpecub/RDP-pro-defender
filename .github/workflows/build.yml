@@ -1,0 +1,51 @@
+name: build
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="1.2.${GITHUB_RUN_NUMBER}"; fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "Version: $V"
+
+      - name: Build
+        run: dotnet build RdpProDefend.sln -c Release -p:Version=${{ env.VERSION }}
+
+      - name: Tests
+        run: .\tests\RdpProDefend.Tests\bin\Release\net472\RdpProDefend.Tests.exe
+
+      - name: Build MSI
+        run: dotnet build installer\RdpProDefend.Installer.wixproj -c Release -p:Version=${{ env.VERSION }}
+
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir -p out
+          cp src/RdpProDefend/bin/Release/net472/RdpProDefend.exe out/
+          find installer/bin -name "*.msi" -exec cp {} out/ \;
+          ls -la out
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: RdpProDefend-${{ env.VERSION }}
+          path: out/*

@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{6CA0B55A-7FAE-4588-AFD7-97A8E079AE7D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RdpProDefend", "src\RdpProDefend\RdpProDefend.csproj", "{CDDD0582-CDD9-46AB-8D5A-DF1BC9796E6F}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{EB9DE059-7C07-4AE1-A492-930A880C4B8D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RdpProDefend.Tests", "tests\RdpProDefend.Tests\RdpProDefend.Tests.csproj", "{3A2D5D6F-8819-458E-A239-9834A1B8F08C}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{CDDD0582-CDD9-46AB-8D5A-DF1BC9796E6F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CDDD0582-CDD9-46AB-8D5A-DF1BC9796E6F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CDDD0582-CDD9-46AB-8D5A-DF1BC9796E6F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CDDD0582-CDD9-46AB-8D5A-DF1BC9796E6F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3A2D5D6F-8819-458E-A239-9834A1B8F08C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3A2D5D6F-8819-458E-A239-9834A1B8F08C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3A2D5D6F-8819-458E-A239-9834A1B8F08C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3A2D5D6F-8819-458E-A239-9834A1B8F08C}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{CDDD0582-CDD9-46AB-8D5A-DF1BC9796E6F} = {6CA0B55A-7FAE-4588-AFD7-97A8E079AE7D}
+		{3A2D5D6F-8819-458E-A239-9834A1B8F08C} = {EB9DE059-7C07-4AE1-A492-930A880C4B8D}
+	EndGlobalSection
+EndGlobal
