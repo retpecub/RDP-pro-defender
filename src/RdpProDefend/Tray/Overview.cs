@@ -102,7 +102,7 @@ namespace RdpProDefend.Tray
             _testTelegram.Enabled=false;
             actions.Controls.Add(_testTelegram);
             actions.Controls.Add(ActionButton(L("Тема","Theme"),() => { Dark=!Dark; Save(); Apply(this); Invalidate(true); LoadOverview(); }));
-            actions.Controls.Add(ActionButton(English ? "Русский" : "English",()=>{ English=!English; Save(); Reopen?.Invoke(); }));
+            actions.Controls.Add(ActionButton(English ? "Русский" : "English",()=>{ if (!_installing) { English=!English; Save(); Reopen?.Invoke(); } }));
             page.Controls.Add(_chart);
             page.Controls.Add(_health);
             page.Controls.Add(_mode);

@@ -38,21 +38,19 @@ namespace RdpProDefend.Service
 
         public static T Load<T>(string path) where T : new()
         {
+            // Only a missing file is a first run. Never replace unreadable access lists with defaults.
             try
             {
-                if (File.Exists(path))
-                {
-                    var obj = Json.Deserialize<T>(File.ReadAllText(path, Encoding.UTF8));
-                    if (obj != null) return obj;
-                }
+                var obj = Json.Deserialize<T>(File.ReadAllText(path, Encoding.UTF8));
+                if (obj == null) throw new InvalidDataException("Empty configuration");
+                return obj;
             }
+            catch (FileNotFoundException) { return new T(); }
             catch (Exception ex)
             {
-                // Битый файл не должен ронять службу: сохраняем копию и стартуем с пустым
-                try { File.Copy(path, path + ".broken-" + DateTime.Now.ToString("yyyyMMddHHmmss")); } catch { }
-                Log("Не удалось прочитать " + path + ": " + ex.Message);
+                throw new InvalidDataException("Cannot load " + Path.GetFileName(path) +
+                    ". Original file preserved. Verify permissions or restore a trusted backup.", ex);
             }
-            return new T();
         }
 
         public static void Save(string path, object obj) => Json.WriteFileAtomic(path, Json.Serialize(obj));

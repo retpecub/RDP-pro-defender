@@ -28,6 +28,12 @@ internal static partial class Tests
         string dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"))).FullName;
         try
         {
+            string bad=Path.Combine(dir,"lists.json");
+            Check(Store.Load<ListsData>(bad).White.Count==0,"missing file accepts clean defaults");
+            File.WriteAllText(bad,"{");
+            bool stopped=false;
+            try { Store.Load<ListsData>(bad); } catch(InvalidDataException) { stopped=true; }
+            Check(stopped && File.ReadAllText(bad)=="{","corrupt configuration preserved instead of resetting");
             var lists=new ListsData();
             lists.White.Add(new ListEntry { Value="192.0.2.1" });
             File.WriteAllText(Path.Combine(dir,"telegram.dat"),"exclude");

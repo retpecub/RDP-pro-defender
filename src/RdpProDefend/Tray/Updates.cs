@@ -146,12 +146,13 @@ namespace RdpProDefend.Tray
         internal static void Install(Candidate c)
         {
             string path = Path.Combine(Path.GetTempPath(), "RdpProDefend-" + Guid.NewGuid().ToString("N") + ".msi");
+            bool created=false;
             try
             {
                 using (var response = Get(c.Url, true))
                 using (var stream = response.GetResponseStream())
                 using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    Copy(stream, file, c.Size);
+                    { created=true; Copy(stream, file, c.Size); }
                 using (var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
                     Verify(file, c);
@@ -166,7 +167,7 @@ namespace RdpProDefend.Tray
                     }
                 }
             }
-            finally { try { File.Delete(path); } catch { } }
+            finally { if (created) { try { File.Delete(path); } catch { } } }
         }
     }
 }

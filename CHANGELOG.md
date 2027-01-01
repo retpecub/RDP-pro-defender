@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 RC
+
+- Add minute-level overview, health indicators, themes and RU/EN panel controls.
+- Add local configuration snapshots, offline restore and optional Telegram counts.
+- Add stable release discovery and interactive MSI updates with identity and SHA-256 checks.
+- Carry forward separate escalation counters and time-window safeguards from the 1.2.3 candidate.
+- Add Windows installer identity, upgrade and configuration retention checks.
+
 ## 1.2.0 RC — 2027-01-01
 
 - Automatic duration-0 bans are persisted in the permanent denylist.

@@ -55,6 +55,7 @@ namespace RdpProDefend.Tray
             list.Controls.Add(new Label { AutoSize=true, Margin=new Padding(8,20,8,6), MaximumSize=new Size(710,0),
                 Text=L("Обновления берутся из стабильных релизов. Проверяем SHA-256 и данные MSI. Перед установкой создаём резервную копию. Служба будет перезапущена.",
                        "Stable GitHub releases only. SHA-256 and MSI metadata are checked before backup and installation. The service will restart.") });
+            FormClosing+=(_,e)=>{ if (_installing && e.CloseReason==CloseReason.UserClosing) e.Cancel=true; };
             ReleasePoll.Changed+=RenderRelease;
             FormClosed+=(_,e)=>ReleasePoll.Changed-=RenderRelease;
             RenderRelease();

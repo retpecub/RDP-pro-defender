@@ -6,7 +6,19 @@
 
 RDP Pro Defend is a small Windows service and tray application that helps administrators detect repeated failed RDP logins and manage blocking rules in Windows Defender Firewall. It correlates Windows Security and RDP Core TS events, maintains temporary bans and permanent denylist entries, and lets administrators set trusted addresses and observe proposed decisions before enabling protection.
 
-**Status: 1.2.0 release candidate. Not production-certified.** Test on an isolated Windows Server 2019 VM first. Keep an independent console/recovery path. No production deployment or real firewall test has been performed for this candidate.
+**Status: 1.3.0 release candidate. Not production-certified.** Test on an isolated Windows Server 2019 VM first. Keep an independent console/recovery path. No production deployment or real firewall test has been performed for this candidate.
+
+## New in 1.3.0
+
+- Overview shows one-minute buckets for the last hour, independent of the capped event list. Counters start at service startup. View event subscription health, queue depth, missed events, firewall status, and storage warnings.
+- Switch light/dark mode or RU/EN on Overview. Service events and some dialogs remain in Russian.
+- Backups are local ZIPs under `%ProgramData%\RdpProDefend\backups`. Keep them private. Retention is 14 startup/daily copies and five manual copies. Use the supplied Restore-Defender.ps1 as administrator with the service stopped and independent console access. An unreadable or malformed existing file stops service startup to prevent silent replacement with defaults. Restore only trusted snapshots. Verify access rules before restarting the service.
+- Optional Telegram counts are off by default. From elevated Windows PowerShell, run Telegram.ps1 with a private chat ID and bot token at the prompts. Test from Overview. Use -Disable to remove the credential. Only block and critical alert counts are sent. Local machine DPAPI and restricted file permissions protect the token.
+- About checks the latest stable GitHub release at startup and every six hours unless disabled. Installation is interactive. The updater verifies size, GitHub asset digest and MSI identity, then requests a backup. No automatic downgrade or post-install rollback. Keep the prior installer and a VM snapshot.
+
+## Release packaging
+
+Build and test on Windows. The updater accepts a regular GitHub release named by tag `vX.Y.Z` with an individual `RdpProDefend-X.Y.Z.msi` asset and GitHub-provided SHA-256 digest. Upload the MSI itself, not just the Actions ZIP. Drafts, previews and Actions artifacts do not activate the update prompt. Repository control remains a trust boundary. The checksum is not an independent publisher signature.
 
 ## Features
 - Windows Server 2019 / .NET Framework 4.7.2.
@@ -30,7 +42,7 @@ RDP Pro Defend is a small Windows service and tray application that helps admini
 ```powershell
 dotnet build RdpProDefend.sln -c Release
 .\tests\RdpProDefend.Tests\bin\Release\net472\RdpProDefend.Tests.exe
-dotnet build installer/RdpProDefend.Installer.wixproj -c Release -p:Version=1.2.0
+dotnet build installer/RdpProDefend.Installer.wixproj -c Release -p:Version=1.3.0
 ```
 
 Tests use documentation addresses (RFC 5737), private and loopback addresses, and sample account names. The test mode exercises the decision engine without changing the OS firewall or storing real log data.
