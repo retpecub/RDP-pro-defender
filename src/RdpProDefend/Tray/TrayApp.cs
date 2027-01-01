@@ -18,6 +18,8 @@ namespace RdpProDefend.Tray
         private System.Threading.Timer _poll;
         private MainForm _form;
         private long _lastAlert = -1;
+        private DateTime _started;
+        private string _notifiedVersion;
         private bool _authorized;
         private int _busy;
         private int _unreachable;
@@ -122,6 +124,17 @@ namespace RdpProDefend.Tray
         {
             EnsureIcon();
             ReleasePoll.Check(false);
+            var release=ReleasePoll.Available;
+            if (release!=null && _notifiedVersion!=release.Version)
+            {
+                _notifiedVersion=release.Version;
+                _icon.ShowBalloonTip(8000,AppInfo.Name,Appearance.L("Доступна версия ","Update available: ")+release.Version+Appearance.L(" • О программе"," • About"),ToolTipIcon.Info);
+            }
+            if (_started != st.StartedUtc)
+            {
+                if (_started != default(DateTime)) { _lastAlert=0; _started=st.StartedUtc; return; }
+                _started=st.StartedUtc;
+            }
             bool problem = !string.IsNullOrEmpty(st.FirewallError) || !st.WatchSecurity;
             _icon.Icon = problem ? _iconErr : st.Paused ? _iconGray : st.ProtectionEnabled ? _iconOk : _iconOff;
 
@@ -199,6 +212,7 @@ namespace RdpProDefend.Tray
         {
             bool observeNow = _observeItem.Checked;
             if (observeNow && MessageBox.Show(
+                    Appearance.English ? "Enable automatic blocking? Check simulated blocks and your own IP exclusions first." :
                     "Выключить режим наблюдения и включить автобан?\n\nСлужба начнёт сама банить атакующих по настройкам. " +
                     "Перед этим стоит просмотреть «Журнал → Был бы бан», нет ли там своих адресов.",
                     AppInfo.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
@@ -208,7 +222,7 @@ namespace RdpProDefend.Tray
         private void Pause(int minutes)
         {
             string how = minutes > 0 ? "на " + Common.Durations.Human(TimeSpan.FromMinutes(minutes)) : "до ручного включения";
-            if (MessageBox.Show($"Приостановить защиту {how}?\n\nВсе баны и чёрный список будут сняты из брандмауэра, новые баны ставиться не будут. " +
+            if (MessageBox.Show(Appearance.English ? $"Pause protection ({minutes} minutes, 0 means indefinitely)? All address blocks will be suspended." : $"Приостановить защиту {how}?\n\nВсе баны и чёрный список будут сняты из брандмауэра, новые баны ставиться не будут. " +
                                 (minutes > 0 ? "По истечении времени защита включится сама." : "Не забудьте включить обратно!"),
                     AppInfo.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             Command("pause", PipeClient.Args("minutes", minutes.ToString()));

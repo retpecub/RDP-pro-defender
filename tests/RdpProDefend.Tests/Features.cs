@@ -80,6 +80,11 @@ internal static partial class Tests
 
         if(Environment.OSVersion.Platform==PlatformID.Win32NT)
         {
+            var model=new Settings();
+            var english=new EnglishSettings(model);
+            var field=english.GetProperties()["StrictMaxAttempts"];
+            field.SetValue(english.GetPropertyOwner(field),7);
+            Check(model.StrictMaxAttempts==7 && english.GetProperties()["AdminSids"]==null,"English editable settings preserve access restrictions");
             foreach(bool dark in new[]{false,true})
             {
                 Appearance.Dark=dark;

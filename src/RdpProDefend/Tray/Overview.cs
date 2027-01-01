@@ -128,6 +128,7 @@ namespace RdpProDefend.Tray
         internal void Present(Dashboard d)
         {
             var s=d.Status;
+            _lastStatus=s;
             _chart.Data=d;
             _chart.Invalidate();
             bool warning=!s.WatchSecurity || !s.WatchRdpCoreTs || d.Dropped>0 || d.SaveFailed || d.BackupFailed ||

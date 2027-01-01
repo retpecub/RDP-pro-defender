@@ -1,4 +1,5 @@
 using System;
+using static RdpProDefend.Tray.Appearance;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -90,7 +91,7 @@ namespace RdpProDefend.Tray
             _statusText.ForeColor = error ? Appearance.Warning : Appearance.Ink;
         }
 
-        private void Fail(Exception ex) => SetStatus("Ошибка: " + ex.Message, true);
+        private void Fail(Exception ex) => SetStatus(L("Ошибка: ","Error: ") + ex.Message, true);
 
         private void RefreshCurrent(bool force)
         {
@@ -209,7 +210,7 @@ namespace RdpProDefend.Tray
             var sel = UiUtil.Selected<BanRow>(_bansGrid);
             if (sel.Count == 0) return;
             string list = string.Join(", ", sel.Take(10).Select(r => r.Target)) + (sel.Count > 10 ? " …" : "");
-            if (!UiUtil.Confirm(this, (toWhite ? "Разбанить и добавить в белый список: " : "Разбанить: ") + list + "?")) return;
+            if (!UiUtil.Confirm(this, (toWhite ? L("Разбанить и добавить в белый список: ","Unblock and allow: ") : L("Разбанить: ","Unblock: ")) + list + "?")) return;
             string comment = "";
             if (toWhite)
             {
@@ -237,7 +238,7 @@ namespace RdpProDefend.Tray
         /// <summary>Общий диалог бана: срочный бан (вкладка «Баны») или навсегда (чёрный список).</summary>
         private void BanDialog(string presetIp, Action after)
         {
-            using (var p = new PromptForm(string.IsNullOrEmpty(presetIp) ? "Забанить вручную" : "Забанить " + presetIp,
+            using (var p = new PromptForm(string.IsNullOrEmpty(presetIp) ? "Забанить вручную" : L("Забанить ","Block ") + presetIp,
                 ("IP или подсеть (192.0.2.4 или 192.0.2.0/24)", presetIp, null),
                 ("Срок", Appearance.T("1 сутки"), BanTerms.Select(t => Appearance.T(t.Title)).ToArray()),
                 ("Причина / комментарий", "", null)))
@@ -247,7 +248,7 @@ namespace RdpProDefend.Tray
                 int minutes;
                 var term = BanTerms.FirstOrDefault(t => Appearance.T(t.Title) == termText);
                 if (term.Title != null) minutes = term.Minutes;
-                else if (!int.TryParse(termText, out minutes) || minutes <= 0) { UiUtil.Info(this, "Выберите срок из списка или укажите положительное число минут."); return; }
+                else if (!int.TryParse(termText, out minutes) || minutes <= 0) { UiUtil.Info(this, L("Выберите срок из списка или укажите положительное число минут.","Choose a duration or enter positive minutes.")); return; }
                 bool black = term.Title != null && minutes == -1;
                 UiUtil.Bg(this, () =>
                 {
@@ -265,6 +266,7 @@ namespace RdpProDefend.Tray
         private void ImportRdpDefender()
         {
             var ans = MessageBox.Show(this,
+                English ? "Import RDP Defender rules for 7 days? Yes removes the old rules, No keeps them, Cancel skips import. Stop the old service first." :
                 "Импортировать адреса из правил брандмауэра «RDP Defender - Block …» как баны на 7 дней.\n\n" +
                 "Удалить старые правила RDPDefender после импорта?\n(Да — удалить, Нет — оставить, Отмена — не импортировать)\n\n" +
                 "Если RDPDefender ещё работает, он создаст правила заново — сначала остановите его.",
@@ -369,7 +371,7 @@ namespace RdpProDefend.Tray
         {
             string ip = SelectedEventIp();
             if (ip == null) return;
-            if (!UiUtil.Confirm(this, $"Разбанить {ip}?\n(снять бан и убрать из чёрного списка, если он там есть)")) return;
+            if (!UiUtil.Confirm(this, English ? $"Unblock {ip} and remove it from the denylist?" : $"Разбанить {ip}?\n(снять бан и убрать из чёрного списка, если он там есть)")) return;
             UiUtil.Bg(this, () => PipeClient.Call<string>("release", PipeClient.Args("target", ip), 15000),
                 msg => { SetStatus(ip + ": " + msg); LoadEvents(); });
         }
@@ -451,7 +453,8 @@ namespace RdpProDefend.Tray
         private void AddToList(string list, string value)
         {
             string title = list == "white" ? "белый список" : list == "black" ? "чёрный список" : "доверенные";
-            using (var p = new PromptForm("Добавить в " + title, ("IP или подсеть (CIDR)", value, null), ("Комментарий", "", null)))
+            if (English) title = list=="white" ? "allowlist" : list=="black" ? "denylist" : "trusted servers";
+            using (var p = new PromptForm(L("Добавить в ","Add to ") + title, (L("IP или подсеть (CIDR)","IP or subnet (CIDR)"), value, null), ("Комментарий", "", null)))
             {
                 if (p.ShowDialog(this) != DialogResult.OK) return;
                 string v = p[0], c = p[1];
@@ -463,7 +466,7 @@ namespace RdpProDefend.Tray
         private void RemoveFromList(string list)
         {
             var sel = UiUtil.Selected<ListRow>(_listGrids[list]);
-            if (sel.Count == 0 || !UiUtil.Confirm(this, "Удалить из списка: " + string.Join(", ", sel.Select(r => r.Value)) + "?")) return;
+            if (sel.Count == 0 || !UiUtil.Confirm(this, L("Удалить из списка: ","Remove from list: ") + string.Join(", ", sel.Select(r => r.Value)) + "?")) return;
             UiUtil.Bg(this, () => { foreach (var r in sel) PipeClient.Call("listRemove", PipeClient.Args("list", list, "value", r.Value)); return true; },
                 _ => LoadLists());
         }
@@ -501,7 +504,7 @@ namespace RdpProDefend.Tray
 
         private void LoadPorts()
         {
-            SetStatus("Сканирование портов…");
+            SetStatus(L("Сканирование портов…","Scanning ports…"));
             UiUtil.Bg(this, () => PipeClient.Call<List<PortInfo>>("ports", null, 60000), list =>
             {
                 _ports = list ?? new List<PortInfo>();
@@ -521,13 +524,18 @@ namespace RdpProDefend.Tray
         {
             var sel = UiUtil.Selected<PortRow>(_portsGrid).GroupBy(r => r.Protocol + ":" + r.Port).Select(g => g.First()).ToList();
             if (sel.Count == 0) return;
-            int rdp = _lastStatus?.RdpPort ?? 0;
+            int rdp = _lastStatus?.RdpPort ?? RdpProDefend.Service.Engine.ReadRdpPort();
             string what = string.Join(", ", sel.Select(r => r.Protocol + " " + r.Port));
             string warn = sel.Any(r => r.Port == rdp && r.Protocol == "TCP")
                 ? "\n\n⚠ Среди выбранных — порт RDP. Если вы подключены не из локальной сети и не с доверенного/белого адреса, потеряете доступ!"
                 : "";
             string mode = external ? "извне (локальные сети, доверенные и белый список останутся)" : "ПОЛНОСТЬЮ (в том числе для локальной сети)";
-            if (!UiUtil.Confirm(this, $"Закрыть {what} {mode}?{warn}")) return;
+            if (English)
+            {
+                mode = external ? "externally (LAN, trusted and allowed clients remain)" : "for all clients, including LAN";
+                if (warn.Length>0) warn="\nRDP selected. Remote access may be lost.";
+            }
+            if (!UiUtil.Confirm(this, L("Закрыть ","Block ")+$"{what} {mode}?{warn}")) return;
             UiUtil.Bg(this, () =>
             {
                 foreach (var r in sel) PipeClient.Call("portBlock", PipeClient.Args("proto", r.Protocol, "port", r.Port.ToString(), "mode", external ? "ext" : "all"), 30000);
@@ -540,7 +548,7 @@ namespace RdpProDefend.Tray
             var sel = UiUtil.Selected<PortRow>(_portsGrid).Where(r => !string.IsNullOrEmpty(r.Info.BlockedBy))
                 .GroupBy(r => r.Protocol + ":" + r.Port).Select(g => g.First()).ToList();
             if (sel.Count == 0) { UiUtil.Info(this, "Выберите порт, закрытый через RDP Pro Defend (подсвечен голубым)."); return; }
-            if (!UiUtil.Confirm(this, "Удалить правило и открыть обратно: " + string.Join(", ", sel.Select(r => r.Protocol + " " + r.Port)) + "?")) return;
+            if (!UiUtil.Confirm(this, L("Удалить правило и открыть обратно: ","Remove rule and reopen: ") + string.Join(", ", sel.Select(r => r.Protocol + " " + r.Port)) + "?")) return;
             UiUtil.Bg(this, () =>
             {
                 foreach (var r in sel) PipeClient.Call("portUnblock", PipeClient.Args("proto", r.Protocol, "port", r.Port.ToString()), 30000);
@@ -558,24 +566,28 @@ namespace RdpProDefend.Tray
                 UiUtil.Btn("Отменить изменения", (s, e) => LoadSettings()),
                 UiUtil.Btn("По умолчанию…", (s, e) =>
                 {
-                    if (UiUtil.Confirm(this, "Заполнить настройки значениями по умолчанию? (сохранятся после нажатия «Сохранить»)"))
-                        _props.SelectedObject = new Settings();
+                    if (UiUtil.Confirm(this, L("Заполнить настройки значениями по умолчанию? (сохранятся после нажатия «Сохранить»)","Load defaults? Click Save to apply.")))
+                        ShowSettings(new Settings());
                 }));
             page.Controls.Add(_props);
             page.Controls.Add(bar);
         }
 
+        private void ShowSettings(Settings value) =>
+            _props.SelectedObject = English ? (object)new EnglishSettings(value) : value;
+
         private void LoadSettings()
         {
-            UiUtil.Bg(this, () => PipeClient.Call<Settings>("settings"), s => { _props.SelectedObject = s; SetStatus("Настройки загружены"); }, Fail);
+            UiUtil.Bg(this, () => PipeClient.Call<Settings>("settings"), s => { ShowSettings(s); SetStatus(L("Настройки загружены","Settings loaded")); }, Fail);
         }
 
         private void SaveSettings()
         {
-            if (!(_props.SelectedObject is Settings s)) return;
+            var s = (_props.SelectedObject as EnglishSettings)?.Value ?? _props.SelectedObject as Settings;
+            if (s==null) return;
             string json = Json.Serialize(s);
             UiUtil.Bg(this, () => { PipeClient.Call("saveSettings", PipeClient.Args("json", json)); return true; },
-                _ => { SetStatus("Настройки сохранены " + DateTime.Now.ToString("HH:mm:ss")); LoadSettings(); });
+                _ => { SetStatus(L("Настройки сохранены ","Settings saved ") + DateTime.Now.ToString("HH:mm:ss")); LoadSettings(); });
         }
 
         // ============================== Доступ ==============================
@@ -606,7 +618,7 @@ namespace RdpProDefend.Tray
 
         private void AddAdmin()
         {
-            using (var p = new PromptForm("Выдать доступ", ("Учётка или группа (demo-user, DOMAIN\\user, Администраторы)", "", null)))
+            using (var p = new PromptForm(L("Выдать доступ","Grant access"), (L("Учётка или группа (demo-user, DOMAIN\\user, Администраторы)","Account or group (DOMAIN\\user)"), "", null)))
             {
                 if (p.ShowDialog(this) != DialogResult.OK) return;
                 string n = p[0];
@@ -618,7 +630,7 @@ namespace RdpProDefend.Tray
         {
             var sel = UiUtil.Selected<AdminRow>(_adminsGrid);
             if (sel.Count == 0) return;
-            if (!UiUtil.Confirm(this, "Отозвать доступ: " + string.Join(", ", sel.Select(a => a.Name)) + "?\nЕсли уберёте себя, после закрытия панели снова открыть её сможете только запустив от администратора.")) return;
+            if (!UiUtil.Confirm(this, L("Отозвать доступ: ","Revoke access: ") + string.Join(", ", sel.Select(a => a.Name)) + L("?\nЕсли уберёте себя, после закрытия панели снова открыть её сможете только запустив от администратора.","? Removing your own access will require running the panel as administrator."))) return;
             UiUtil.Bg(this, () => { foreach (var a in sel) PipeClient.Call("adminRemove", PipeClient.Args("sid", a.Sid)); return true; }, _ => LoadAdmins());
         }
     }

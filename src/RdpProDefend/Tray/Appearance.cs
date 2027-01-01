@@ -167,6 +167,7 @@ namespace RdpProDefend.Tray
                     };
                 }
             }
+            if (c.ContextMenuStrip != null) StyleMenu(c.ContextMenuStrip.Items);
             if (c is DataGridView g)
             {
                 g.BackgroundColor = Canvas;
@@ -185,7 +186,6 @@ namespace RdpProDefend.Tray
                 p.LineColor = Canvas;
                 return;
             }
-            if (c.ContextMenuStrip != null) StyleMenu(c.ContextMenuStrip.Items);
             if (c is ToolStrip strip)
             {
                 strip.Renderer = new PlainRenderer();

@@ -12,6 +12,8 @@ permissions:
 
 jobs:
   build:
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,10 +23,12 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Version
+        id: version
         shell: bash
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="1.3.0"; fi
           echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "Version: $V"
 
       - name: Build
@@ -45,10 +49,10 @@ jobs:
         shell: bash
         run: |
           mkdir -p out
-          cp installer/Telegram.ps1 out/
+          cp installer/Telegram.ps1 installer/Restore-Defender.ps1 out/
           cp src/RdpProDefend/bin/Release/net472/RdpProDefend.exe{,.config} out/
           find installer/bin -name "*.msi" -exec cp {} out/ \;
-          (cd out && sha256sum *.msi *.exe *.config > SHA256SUMS.txt)
+          (cd out && sha256sum *.msi *.exe *.config *.ps1 > SHA256SUMS.txt)
           ls -la out
 
       - name: Upload
@@ -56,3 +60,34 @@ jobs:
         with:
           name: RdpProDefend-${{ env.VERSION }}
           path: out/*
+
+  upgrade:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d6e28ff995439a21945b4f28f4b02019a318cfe8
+          path: previous
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: RdpProDefend-${{ needs.build.outputs.version }}
+          path: package
+      - name: Build known 1.2.3 baseline
+        working-directory: previous
+        run: |
+          dotnet build RdpProDefend.sln -c Release -p:Version=1.2.3
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build installer/RdpProDefend.Installer.wixproj -c Release -p:Version=1.2.3
+      - name: Upgrade and check retained settings
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: ./tests/Upgrade-Msi.ps1
