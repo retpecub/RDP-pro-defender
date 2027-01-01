@@ -48,7 +48,7 @@ namespace RdpProDefend.Service
         private DateTime _resumedUtc = DateTime.MinValue;
 
         /// <summary>Защита приостановлена прямо сейчас.</summary>
-        private bool IsPaused => _settings.Paused && (_settings.PausedUntilUtc == null || DateTime.UtcNow < _settings.PausedUntilUtc.Value);
+        private bool IsPaused => _settings.Paused;
         private bool _stateDirty;
         private DateTime _startedUtc;
         private int _tickCount;
@@ -67,7 +67,6 @@ namespace RdpProDefend.Service
         private readonly Dictionary<string, List<Attempt>> _attempts = new Dictionary<string, List<Attempt>>();
         private readonly Dictionary<string, Dictionary<string, DateTime>> _subnetSeen = new Dictionary<string, Dictionary<string, DateTime>>();
         private readonly Dictionary<string, DateTime> _recent4625 = new Dictionary<string, DateTime>();
-        private readonly List<Pending> _pendingNoIp = new List<Pending>();
         private readonly List<Pending> _pending140 = new List<Pending>();
         private readonly Dictionary<string, List<DateTime>> _trustedFails = new Dictionary<string, List<DateTime>>();
 
@@ -163,7 +162,13 @@ namespace RdpProDefend.Service
                 Store.Save(Store.StatePath, _state);
                 _stateDirty = false;
             }
-            catch (Exception ex) { Store.Log("Сохранение: " + ex.Message); }
+            catch (Exception ex)
+            {
+                _stateDirty = true;
+                Store.Log("Сохранение: " + ex.Message);
+                if (Throttle("save-error", TimeSpan.FromMinutes(5)))
+                    Alert("Настройки не сохранены", "Повторим запись автоматически. " + ex.Message, true);
+            }
         }
 
         // ===================== Кэши =====================
@@ -261,6 +266,8 @@ namespace RdpProDefend.Service
         {
             IPAddress ip;
             bool hasIp = IpUtil.TryParseEventIp(ev.IpText, out ip);
+            if (ev.Kind != RawKind.Success4624 && _state.CountFailuresFromUtc.HasValue &&
+                ev.TimeUtc < _state.CountFailuresFromUtc.Value) return;
             switch (ev.Kind)
             {
                 case RawKind.Success4624:
@@ -279,13 +286,9 @@ namespace RdpProDefend.Service
                     else
                     {
                         if (ev.FromHistory) return;
-                        var match = _pending140.FirstOrDefault(p => Near(p.Event.TimeUtc, ev.TimeUtc));
-                        if (match != null)
-                        {
-                            _pending140.Remove(match);
-                            OnFail(match.Ip, ev, "IP взят из события 140");
-                        }
-                        else _pendingNoIp.Add(new Pending { Event = ev, ArrivedUtc = DateTime.UtcNow });
+                        // Timing alone cannot bind an account to an RDP transport.
+                        AddEvent("noip", "", ev.User,
+                            $"{SubStatusText(ev.SubStatus)}; тип входа {ev.LogonType}; ПК {Dash(ev.Workstation)} — IP не определён, в бан не идёт");
                     }
                     break;
 
@@ -294,13 +297,7 @@ namespace RdpProDefend.Service
                     {
                         string key = ip.ToString();
                         if (_recent4625.TryGetValue(key, out var t) && Near(t, ev.TimeUtc)) return; // уже учтено по 4625
-                        var match = _pendingNoIp.FirstOrDefault(p => Near(p.Event.TimeUtc, ev.TimeUtc));
-                        if (match != null)
-                        {
-                            _pendingNoIp.Remove(match);
-                            OnFail(ip, match.Event, "IP взят из события 140");
-                        }
-                        else _pending140.Add(new Pending { Event = ev, Ip = ip, ArrivedUtc = DateTime.UtcNow });
+                        _pending140.Add(new Pending { Event = ev, Ip = ip, ArrivedUtc = DateTime.UtcNow });
                     }
                     break;
             }
@@ -316,19 +313,26 @@ namespace RdpProDefend.Service
                 _pending140.Remove(p);
                 OnFail(p.Ip, p.Event, "только событие 140, логин неизвестен");
             }
-            foreach (var p in _pendingNoIp.Where(p => p.ArrivedUtc < cutoff).ToList())
-            {
-                _pendingNoIp.Remove(p);
-                var e = p.Event;
-                AddEvent("noip", "", e.User,
-                    $"{SubStatusText(e.SubStatus)}; тип входа {e.LogonType}; ПК {Dash(e.Workstation)} — IP не определён, в бан не идёт");
-            }
+        }
+
+        // Separate observation/pause activity from actionable failures, including replay.
+        private void ResetFailureWindow()
+        {
+            _state.CountFailuresFromUtc = DateTime.UtcNow;
+            _attempts.Clear();
+            _subnetSeen.Clear();
+            _pending140.Clear();
+            _recent4625.Clear();
+            _stateDirty = true;
         }
 
         private void OnSuccess(IPAddress ip, RawEvent ev)
         {
             string key = ip.ToString();
+            if (_state.RecentSuccess.TryGetValue(key, out var latest) && latest > ev.TimeUtc) return;
             _state.RecentSuccess[key] = ev.TimeUtc;
+            _attempts.Remove(key);
+            _pending140.RemoveAll(p => p.Ip.Equals(ip) && p.Event.TimeUtc <= ev.TimeUtc);
             _stateDirty = true;
             if (ev.FromHistory) return;
             AddEvent("success", key, ev.User, $"Успешный вход по RDP; ПК {Dash(ev.Workstation)}");
@@ -507,9 +511,12 @@ namespace RdpProDefend.Service
             var now = DateTime.UtcNow;
             bool observeOnly = (!_settings.ProtectionEnabled || IsPaused) && !useManual;
 
+            if (!_state.History.TryGetValue(target, out var h)) h = new BanHistory();
+            bool soft = mode == "soft";
+            DateTime? last = soft ? h.LastSoftUtc : h.LastStrictUtc;
             int level = 1;
-            if (_state.History.TryGetValue(target, out var h) && (now - h.LastBanUtc).TotalDays <= _settings.EscalationResetDays)
-                level = h.Count + 1;
+            if (!useManual && last.HasValue && (now - last.Value).TotalDays <= _settings.EscalationResetDays)
+                level += soft ? h.SoftCount : h.StrictCount;
 
             TimeSpan? duration;
             if (useManual) duration = manualDuration;
@@ -541,7 +548,14 @@ namespace RdpProDefend.Service
                 ExpiresUtc = duration.HasValue ? now + duration.Value : (DateTime?)null,
                 Level = level
             };
-            _state.History[target] = new BanHistory { Count = level, LastBanUtc = now };
+            h.LastBanUtc = now;
+            h.Count = level;
+            if (!useManual)
+            {
+                if (soft) { h.SoftCount = level; h.LastSoftUtc = now; }
+                else { h.StrictCount = level; h.LastStrictUtc = now; }
+            }
+            _state.History[target] = h;
             // 0 в настройках эскалации = бессрочная запись именно в чёрном списке.
             // Один адрес не должен одновременно числиться временным и постоянным баном.
             if (duration.HasValue)
@@ -634,6 +648,7 @@ namespace RdpProDefend.Service
         private void Resume(string why)
         {
             if (!_settings.Paused) return;
+            ResetFailureWindow();
             _settings.Paused = false;
             _settings.PausedUntilUtc = null;
             _resumedUtc = DateTime.UtcNow;
@@ -781,13 +796,10 @@ namespace RdpProDefend.Service
             _tickCount++;
             FlushPending();
             if (_tickCount % 2 == 0) _logWriter?.Flush();
-            if (_tickCount % 15 != 0) return;
-
             var now = DateTime.UtcNow;
-
-            // Пауза истекла — возобновляем
             if (_settings.Paused && _settings.PausedUntilUtc.HasValue && now >= _settings.PausedUntilUtc.Value)
                 Resume("пауза истекла");
+            if (_tickCount % 15 != 0) return;
 
             // Истёкшие баны
             foreach (var b in _state.Bans.Where(b => b.ExpiresUtc.HasValue && b.ExpiresUtc.Value <= now).ToList())

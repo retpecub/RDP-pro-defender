@@ -233,8 +233,8 @@ namespace RdpProDefend.Tray
                 int minutes;
                 var term = BanTerms.FirstOrDefault(t => t.Title == termText);
                 if (term.Title != null) minutes = term.Minutes;
-                else if (!int.TryParse(termText, out minutes)) { UiUtil.Info(this, "Выберите срок из списка или укажите число минут."); return; }
-                bool black = minutes < 0 || minutes == 0;
+                else if (!int.TryParse(termText, out minutes) || minutes <= 0) { UiUtil.Info(this, "Выберите срок из списка или укажите положительное число минут."); return; }
+                bool black = term.Title != null && minutes == -1;
                 UiUtil.Bg(this, () =>
                 {
                     if (black) PipeClient.Call("listAdd", PipeClient.Args("list", "black", "value", target, "comment", reason));

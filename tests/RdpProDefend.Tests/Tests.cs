@@ -121,12 +121,14 @@ internal static class Tests
         Check(e.TestBans.Count == 0, "2 реальные попытки (4 события) — до бана не дошло");
         Check(e.TestEvents.Count(x => x.Kind == "fail") == 2, "в журнале ровно 2 неудачные попытки");
 
-        Console.WriteLine("\nСценарий 8: 4625 без IP + 140 с IP — склеиваем");
+        Console.WriteLine("\nСценарий 8: 4625 без IP не передаёт логин событию 140");
         e = NewEngine();
         var t3 = Next();
         e.TestFeed(new RawEvent { Kind = RawKind.Fail4625, TimeUtc = t3, IpText = "-", User = "administrator", SubStatus = 0xC0000064 });
         e.TestFeed(E140("203.0.113.8", t3.AddSeconds(1)));
-        Check(e.TestBans.Any(b => b.Target == "203.0.113.8" && b.Mode == "trap"), "IP из 140 + логин из 4625 → ловушка, бан");
+        e.TestFlushAll();
+        Check(e.TestBans.Count == 0 && e.TestEvents.Any(x => x.Kind == "noip"), "нет бана по чужому логину");
+        Check(e.TestEvents.Count(x => x.Kind == "fail" && x.Ip == "203.0.113.8" && string.IsNullOrEmpty(x.User)) == 1, "140 учитывается самостоятельно");
 
         Console.WriteLine("\nСценарий 9: списки");
         e = NewEngine();
@@ -238,7 +240,7 @@ internal static class Tests
 
         Console.WriteLine("\nСценарий 17: учёт истории при перезапуске");
         var old = new StateData();
-        old.History[repeat] = new BanHistory { Count = 2, LastBanUtc = DateTime.UtcNow.AddMinutes(-2) };
+        old.History[repeat] = new BanHistory { Count = 2, StrictCount = 2, LastStrictUtc = DateTime.UtcNow.AddMinutes(-2), LastBanUtc = DateTime.UtcNow.AddMinutes(-2) };
         e = new Engine(); e.TestInit(settings, new ListsData(), old, new string[0]);
         for (int k = 0; k < 4; k++)
         {
@@ -296,6 +298,83 @@ internal static class Tests
             Check(Store.Load<ListsData>(listsPath).Black.Count==0, "разбан сохраняется после повторной записи файла");
         }
         finally { System.IO.Directory.Delete(dir,true); }
+
+        Console.WriteLine("\nСценарий 22: параллельные подключения и обратный порядок");
+        e = NewEngine();
+        var parallel = Next();
+        e.TestFeed(E140(repeat, parallel));
+        e.TestFeed(E140("203.0.113.202", parallel));
+        e.TestFeed(F("-", "administrator"));
+        e.TestFlushAll();
+        Check(!e.TestFirewallEntries.Any() && e.TestEvents.Count(x => x.Kind == "fail") == 2, "два клиента без ложной ловушки");
+        e.TestFeed(F(repeat, "administrator"));
+        Check(e.TestBans.Any(x => x.Mode == "trap"), "ловушка с собственным IP работает");
+
+        Console.WriteLine("\nСценарий 23: независимые уровни после сохранения");
+        var mixed = new StateData();
+        e = new Engine();
+        e.TestInit(settings, new ListsData(), mixed, new string[0]);
+        for (int k = 0; k < 2; k++)
+        {
+            for (int n = 0; n < 10; n++) e.TestFeed(F(repeat, "demo-user", 0xC000006A));
+            Check(e.TestBans.Any(x => x.Level == k + 1 && x.Mode == "soft"), "мягкий уровень " + (k + 1));
+            e.TestExecute("unban", PipeClient.Args("target", repeat));
+        }
+        mixed = Json.Deserialize<StateData>(Json.Serialize(mixed));
+        e = new Engine();
+        e.TestInit(settings, new ListsData(), mixed, new string[0]);
+        e.TestFeed(F(repeat, "administrator"));
+        Check(e.TestBans.Any(x => x.Level == 1 && x.ExpiresUtc.HasValue), "две ошибки мягкой серии не повышают строгий уровень");
+        e.TestExecute("unban", PipeClient.Args("target", repeat));
+        e.TestExecute("ban", PipeClient.Args("target", repeat, "minutes", "30"));
+        e.TestExecute("unban", PipeClient.Args("target", repeat));
+        e.TestFeed(F(repeat, "administrator"));
+        Check(e.TestBans.Any(x => x.Level == 2), "ручной бан не повышает и не сбрасывает строгий уровень");
+        Check(mixed.History[repeat].SoftCount == 2, "мягкая история сохранена отдельно");
+
+        Console.WriteLine("\nСценарий 24: граница режима наблюдения");
+        e = NewEngine(s => s.ProtectionEnabled = false);
+        e.TestFeed(F(repeat, "invalid_demo"));
+        e.TestFeed(F(repeat, "invalid_demo"));
+        e.TestFeed(E140("203.0.113.202"));
+        e.TestExecute("protection", PipeClient.Args("on","1"));
+        e.TestFlushAll();
+        Check(!e.TestEvents.Any(x => x.Ip == "203.0.113.202"), "отложенное событие не переходит из наблюдения");
+        var replay = F(repeat,"administrator");
+        replay.FromHistory = true;
+        replay.TimeUtc = DateTime.UtcNow.AddMinutes(-1);
+        e.TestFeed(replay);
+        e.TestFeed(F(repeat, "invalid_demo"));
+        Check(!e.TestBans.Any(), "старые события и попытки наблюдения не создают бан");
+        e.TestFeed(F(repeat, "invalid_demo"));
+        e.TestFeed(F(repeat, "invalid_demo"));
+        Check(e.TestBans.Any(x => x.Level == 1), "новая серия учитывается");
+
+        Console.WriteLine("\nСценарий 25: пауза и подсети");
+        e = NewEngine();
+        e.TestExecute("pause", PipeClient.Args("minutes","10"));
+        for (int k = 1; k <= 4; k++) e.TestFeed(F("198.51.100." + k, "invalid_demo"));
+        e.TestExecute("resume", null);
+        e.TestFeed(F("198.51.100.5", "invalid_demo"));
+        Check(!e.TestFirewallEntries.Any(), "после паузы подсеть не блокируется за прошлые попытки");
+
+        Console.WriteLine("\nСценарий 26: ошибочный срок");
+        e = NewEngine();
+        foreach (var bad in new[] { "", "0", "-1", "abc", "99999999999" })
+        {
+            bool refused = false;
+            try { e.TestExecute("ban", PipeClient.Args("target", repeat, "minutes", bad)); }
+            catch (ArgumentException) { refused = true; }
+            Check(refused && !e.TestFirewallEntries.Any(), "ошибка ввода не означает вечный бан: " + bad);
+        }
+
+        Console.WriteLine("\nСценарий 27: старая история без типа");
+        var legacy = new StateData();
+        legacy.History[repeat] = new BanHistory { Count = 2, LastBanUtc = DateTime.UtcNow.AddDays(-1) };
+        e = new Engine();
+        e.TestInit(settings, new ListsData(), legacy, new string[0]);
+        e.TestFeed(F(repeat, "administrator"));
+        Check(e.TestBans.Any(x => x.Level == 1 && x.ExpiresUtc.HasValue), "старый общий счётчик не доказывает два строгих бана");
 
         Console.WriteLine($"\nИтог: {_ok} OK, {_fail} FAIL");
         return _fail == 0 ? 0 : 1;

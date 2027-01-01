@@ -170,7 +170,12 @@ namespace RdpProDefend.Common
 
     public class BanHistory
     {
+        // Count is the last displayed level. Old untyped counts cannot prove a strict ban.
         public int Count { get; set; }
+        public int StrictCount { get; set; }
+        public DateTime? LastStrictUtc { get; set; }
+        public int SoftCount { get; set; }
+        public DateTime? LastSoftUtc { get; set; }
         public DateTime LastBanUtc { get; set; }
     }
 
@@ -184,6 +189,7 @@ namespace RdpProDefend.Common
 
     public class StateData
     {
+        public DateTime? CountFailuresFromUtc { get; set; }
         public List<BanEntry> Bans { get; set; } = new List<BanEntry>();
         public Dictionary<string, BanHistory> History { get; set; } = new Dictionary<string, BanHistory>();
         public List<PortBlock> PortBlocks { get; set; } = new List<PortBlock>();
