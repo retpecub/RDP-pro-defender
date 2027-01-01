@@ -16,7 +16,7 @@ namespace RdpProDefend.Tray
 
         // Баны
         private readonly DataGridView _bansGrid = UiUtil.MakeGrid();
-        private readonly Label _summary = new Label { Dock = DockStyle.Top, AutoSize = false, Height = 46, Padding = new Padding(8, 6, 8, 0) };
+        private readonly Label _summary = new Label { Dock = DockStyle.Top, AutoSize = false, Height = 82, Padding = new Padding(8, 6, 8, 0) };
         private readonly TextBox _bansFilter = new TextBox { Width = 200 };
         private List<BanEntry> _bans = new List<BanEntry>();
 
@@ -173,10 +173,11 @@ namespace RdpProDefend.Tray
                 : s.ProtectionEnabled ? "Автобан: ВКЛ" : "Режим наблюдения (см. «Журнал → Был бы бан»)";
             string src = (s.WatchSecurity ? "Security ✓" : "Security ✗") + "  " + (s.WatchRdpCoreTs ? "RdpCoreTS ✓" : "RdpCoreTS ✗");
             _summary.Text =
-                $"{prot}    •    Банов IP: {s.ActiveBans}    •    Подсетей: {s.SubnetBans}    •    Чёрный список: {s.BlacklistCount}    •    " +
-                $"Неудачных входов за час: {s.FailsLastHour}    •    {(s.ProtectionEnabled && !s.Paused ? "Банов" : "Был бы бан")} за час: {s.BansLastHour}\n" +
-                $"Порт RDP: {s.RdpPort}    •    Правил в брандмауэре: {s.FirewallRules}    •    Журналы: {src}    •    Служба работает с {s.StartedUtc.ToLocalTime():dd.MM HH:mm}" +
-                (string.IsNullOrEmpty(s.FirewallError) ? "" : "    •    ⚠ " + s.FirewallError);
+                $"{prot}    •    Баны IP: {s.ActiveBans}    •    Подсети: {s.SubnetBans}    •    Чёрный список: {s.BlacklistCount}\n" +
+                $"За час по журналу: ошибок {s.FailsLastHour}    •    банов {s.BansLastHour}    •    записей «был бы бан» {s.WouldBanLastHour}" +
+                (s.HourTruncated ? "    (последние 5000 событий)" : "") + "\n" +
+                $"RDP: {s.RdpPort}    •    Правила блокировки IP: {s.FirewallRules}    •    Журналы: {src}    •    Запуск: {s.StartedUtc.ToLocalTime():dd.MM HH:mm}" +
+                (string.IsNullOrEmpty(s.FirewallError) ? "" : "\n⚠ " + s.FirewallError);
             _summary.ForeColor = !string.IsNullOrEmpty(s.FirewallError) || s.Paused ? Color.DarkRed
                                : !s.ProtectionEnabled ? Color.DarkOrange : SystemColors.ControlText;
         }
@@ -233,8 +234,8 @@ namespace RdpProDefend.Tray
                 int minutes;
                 var term = BanTerms.FirstOrDefault(t => t.Title == termText);
                 if (term.Title != null) minutes = term.Minutes;
-                else if (!int.TryParse(termText, out minutes)) { UiUtil.Info(this, "Выберите срок из списка или укажите число минут."); return; }
-                bool black = minutes < 0 || minutes == 0;
+                else if (!int.TryParse(termText, out minutes) || minutes <= 0) { UiUtil.Info(this, "Выберите срок из списка или укажите положительное число минут."); return; }
+                bool black = term.Title != null && minutes == -1;
                 UiUtil.Bg(this, () =>
                 {
                     if (black) PipeClient.Call("listAdd", PipeClient.Args("list", "black", "value", target, "comment", reason));

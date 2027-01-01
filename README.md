@@ -40,3 +40,11 @@ Settings, lists and logs are stored locally under `C:\ProgramData\RdpProDefend`.
 
 ## License
 Original source and original project artwork: [MIT](LICENSE). Third-party build tools and platform components retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Upgrade notes for the pending build
+
+A 4625 event without an address is logged separately. Its username cannot trigger a trap on a nearby 140 event. An independent 140 still counts as an unknown-user failure. Same-IP duplicate suppression remains in place.
+
+Strict and trap bans share one escalation schedule. Soft bans have a separate counter and expiry. Manual bans advance neither. The untyped counter from older versions is excluded from escalation while the last ban timestamp still guards against replay. Existing blocks and permanent entries remain in place. Enabling protection or resuming after a pause starts a fresh failure window.
+
+Manual temporary bans require positive minutes. Use the explicit blacklist action for permanent entries. A save error raises an alert and schedules a retry. The previous test report covers the original RC only.

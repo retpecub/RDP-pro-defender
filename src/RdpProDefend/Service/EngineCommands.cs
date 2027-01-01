@@ -99,7 +99,8 @@ namespace RdpProDefend.Service
                 {
                     string target = Norm(Arg(a, "target"));
                     if (!Cidr.TryParse(target, out var c)) throw new ArgumentException("Неверный IP или подсеть: " + target);
-                    int minutes = int.TryParse(Arg(a, "minutes", "0"), out var m) ? m : 0;
+                    if (!int.TryParse(Arg(a, "minutes", ""), out int minutes) || minutes <= 0)
+                        throw new ArgumentException("Укажите положительный срок в минутах. Для бессрочной блокировки используйте чёрный список.");
                     string reason = Arg(a, "reason", "");
                     lock (_sync)
                     {
@@ -108,7 +109,7 @@ namespace RdpProDefend.Service
                             _black.Any(x => x.Cidr.Family == c.Family && x.Cidr.Prefix <= c.Prefix && x.Cidr.Contains(c.Network)))
                             throw new InvalidOperationException("Уже забанен или в чёрном списке");
                         Ban(c.ToString(), !c.IsSingle, "manual", "вручную" + (string.IsNullOrWhiteSpace(reason) ? "" : ": " + reason),
-                            new List<string>(), 0, false, minutes > 0 ? TimeSpan.FromMinutes(minutes) : (TimeSpan?)null, true);
+                            new List<string>(), 0, false, TimeSpan.FromMinutes(minutes), true);
                         SaveAll();
                     }
                     return true;
@@ -178,6 +179,7 @@ namespace RdpProDefend.Service
                         s.AppliedInstallerSids = _settings.AppliedInstallerSids;
                         s.Paused = _settings.Paused;                 // пауза управляется своими командами
                         s.PausedUntilUtc = _settings.PausedUntilUtc;
+                        if (s.ProtectionEnabled && !_settings.ProtectionEnabled) ResetFailureWindow();
                         _settings = s;
                         RebuildCaches();
                         ReconcileStoredLists();
@@ -192,7 +194,9 @@ namespace RdpProDefend.Service
                 case "protection":
                     lock (_sync)
                     {
-                        _settings.ProtectionEnabled = Arg(a, "on") == "1";
+                        bool enable = Arg(a, "on") == "1";
+                        if (enable && !_settings.ProtectionEnabled) ResetFailureWindow();
+                        _settings.ProtectionEnabled = enable;
                         AddEvent("info", "", "", _settings.ProtectionEnabled ? "Режим наблюдения выключен — автобан работает" : "Режим наблюдения включён — служба пишет «был бы бан», сама не банит");
                         SaveAll();
                     }
@@ -312,12 +316,13 @@ namespace RdpProDefend.Service
             lock (_sync)
             {
                 var hourAgo = DateTime.UtcNow.AddHours(-1);
-                int fails = 0, bans = 0;
+                int fails = 0, bans = 0, simulated = 0;
                 foreach (var e in _events.Reverse())
                 {
                     if (e.TimeUtc < hourAgo) break;
                     if (e.Kind == "fail") fails++;
-                    else if (e.Kind == "ban" || e.Kind == "wouldban") bans++;
+                    else if (e.Kind == "ban") bans++;
+                    else if (e.Kind == "wouldban") simulated++;
                 }
                 return new StatusInfo
                 {
@@ -331,6 +336,8 @@ namespace RdpProDefend.Service
                     BlacklistCount = _lists.Black.Count,
                     FailsLastHour = fails,
                     BansLastHour = bans,
+                    WouldBanLastHour = simulated,
+                    HourTruncated = _events.First != null && _events.First.Value.Id > 1 && _events.First.Value.TimeUtc >= hourAgo,
                     RdpPort = ReadRdpPort(),
                     FirewallRules = _fw.BlockRuleCount,
                     FirewallError = _fw.LastError ?? _firewallWarning,
