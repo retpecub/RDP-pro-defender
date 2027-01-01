@@ -13,8 +13,8 @@ namespace RdpProDefend.Tray
         {
             Entry = b;
             Target = b.Target;
-            Kind = b.IsSubnet ? "подсеть" : "IP";
-            Mode = ModeTitle(b.Mode);
+            Kind = b.IsSubnet ? Appearance.T("подсеть") : "IP";
+            Mode = Appearance.T(ModeTitle(b.Mode));
             Reason = b.Reason;
             Users = string.Join(", ", b.Users ?? new System.Collections.Generic.List<string>());
             Attempts = b.Attempts;
@@ -58,7 +58,7 @@ namespace RdpProDefend.Tray
             Id = e.Id;
             KindCode = e.Kind;
             Time = e.TimeUtc.ToLocalTime().ToString("dd.MM HH:mm:ss");
-            Kind = KindTitle(e.Kind);
+            Kind = Appearance.T(KindTitle(e.Kind));
             Ip = e.Ip;
             User = e.User;
             Details = e.Details;

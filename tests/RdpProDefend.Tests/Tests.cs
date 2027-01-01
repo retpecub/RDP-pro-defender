@@ -8,7 +8,7 @@ using RdpProDefend.Service;
 /// <summary>
 /// Прогон синтетических сценариев с документационными IP (RFC 5737) через движок без Windows-зависимостей.
 /// </summary>
-internal static class Tests
+internal static partial class Tests
 {
     private static int _fail, _ok;
 
@@ -39,9 +39,12 @@ internal static class Tests
         return e;
     }
 
-    private static int Main()
+    [STAThread]
+    private static int Main(string[] args)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
+        if (args.Length == 1) return VerifyMsi(args[0]);
+        Features();
 
         Console.WriteLine("Cidr / IpUtil");
         Cidr.TryParse("198.51.100.120/24", out var c24);

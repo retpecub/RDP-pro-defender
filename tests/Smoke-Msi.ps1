@@ -12,6 +12,8 @@ if ((Test-Path $data) -or (Test-Path $exe) -or (Get-Service -Name $service -Erro
 $packages = @(Get-ChildItem installer/bin -Filter '*.msi' -Recurse -File)
 if ($packages.Count -ne 1) { throw 'Expected one MSI.' }
 $msi = $packages[0].FullName
+& .\tests\RdpProDefend.Tests\bin\Release\net472\RdpProDefend.Tests.exe $msi
+if ($LASTEXITCODE -ne 0) { throw "MSI identity test failed" }
 function Invoke-DefenderInstaller([string]$action) {
     $proc = Start-Process msiexec.exe -ArgumentList "$action `"$msi`" /qn /norestart" -Wait -PassThru
     if ($proc.ExitCode -ne 0) { throw "msiexec $action failed with code $($proc.ExitCode)" }

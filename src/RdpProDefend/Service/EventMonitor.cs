@@ -62,7 +62,12 @@ namespace RdpProDefend.Service
                 {
                     if (e.EventRecord == null)
                     {
-                        if (e.EventException != null) _log("Ошибка чтения события: " + e.EventException.Message);
+                        if (e.EventException != null)
+                        {
+                            if (log == "Security") SecurityOk = false;
+                            else RdpCoreTsOk = false;
+                            _log("Ошибка чтения события: " + e.EventException.Message);
+                        }
                         return;
                     }
                     try

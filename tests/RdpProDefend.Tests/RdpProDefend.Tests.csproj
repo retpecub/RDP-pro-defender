@@ -13,5 +13,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\RdpProDefend\RdpProDefend.csproj" />
     <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
   </ItemGroup>
 </Project>

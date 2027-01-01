@@ -11,12 +11,12 @@ namespace RdpProDefend.Tray
 {
     public static class UiUtil
     {
-        public static readonly Color Red = Color.FromArgb(255, 220, 220);
-        public static readonly Color Orange = Color.FromArgb(255, 236, 205);
-        public static readonly Color Yellow = Color.FromArgb(255, 250, 215);
-        public static readonly Color Green = Color.FromArgb(222, 245, 222);
-        public static readonly Color Gray = Color.FromArgb(240, 240, 240);
-        public static readonly Color Blue = Color.FromArgb(225, 236, 252);
+        public static Color Red => Appearance.Dark ? Color.FromArgb(95,43,52) : Color.FromArgb(255, 220, 220);
+        public static Color Orange => Appearance.Dark ? Color.FromArgb(95,61,38) : Color.FromArgb(255, 236, 205);
+        public static Color Yellow => Appearance.Dark ? Color.FromArgb(80,72,37) : Color.FromArgb(255, 250, 215);
+        public static Color Green => Appearance.Dark ? Color.FromArgb(27,76,62) : Color.FromArgb(222, 245, 222);
+        public static Color Gray => Appearance.Dark ? Color.FromArgb(58,66,79) : Color.FromArgb(240, 240, 240);
+        public static Color Blue => Appearance.Dark ? Color.FromArgb(35,64,101) : Color.FromArgb(225, 236, 252);
 
         /// <summary>Иконка-щит нужного цвета (рисуется на лету).</summary>
         public static Icon ShieldIcon(Color color, int size = 32)
@@ -74,6 +74,7 @@ namespace RdpProDefend.Tray
             int scroll = grid.FirstDisplayedScrollingRowIndex;
             bool firstBind = !(grid.DataSource is BindingList<T>);
             grid.DataSource = new BindingList<T>(rows);
+            foreach (DataGridViewColumn col in grid.Columns) col.HeaderText = Appearance.T(col.HeaderText);
             if (firstBind || grid.Tag == null)
             {
                 // Ширина колонок — один раз (не в режиме авто-подстройки, который пересчитывается на каждой отрисовке)
@@ -192,7 +193,7 @@ namespace RdpProDefend.Tray
 
         public PromptForm(string title, params (string Label, string Default, string[] Options)[] fields)
         {
-            Text = title;
+            Text = Appearance.T(title);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterParent;
             MaximizeBox = MinimizeBox = false;
@@ -204,7 +205,7 @@ namespace RdpProDefend.Tray
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
             foreach (var f in fields)
             {
-                table.Controls.Add(new Label { Text = f.Label, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 8, 8, 3) });
+                table.Controls.Add(new Label { Text = Appearance.T(f.Label), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 8, 8, 3) });
                 Control input;
                 if (f.Options != null)
                 {
